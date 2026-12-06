@@ -26,6 +26,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -411,6 +412,29 @@ class ScorerTest(ScoutTestCase):
     a = self.scout(cache=cache)
     b = self.scout(cache=cache)
     self.assertEqual(a["results"], b["results"])
+
+  def test_scout_output_independent_of_hash_seed(self):
+    # Regression: the candidate pool was cut by a sort whose ties followed set iteration order,
+    # so two runs on the real repository disagreed. Eight equally rare identifiers force the tie.
+    idents = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"]
+    repo, up = os.path.join(self.tmp, "r2"), os.path.join(self.tmp, "u2")
+    _write(os.path.join(repo, "PaperLib", "A.lean"),
+           "megatheorem big (x : ℕ) : " + " ∧ ".join(f"Is{i} x" for i in idents) + "\n")
+    _write(os.path.join(up, "B.lean"),
+           "".join(f"theorem t{n} (x : ℕ) : Is{i} x := sorry\n" for n, i in enumerate(idents)))
+    led = os.path.join(self.tmp, "l2.json")
+    self.assertEqual(run_cli("ledger", repo, "-o", led)[0], 0)
+    script = os.path.abspath(ms.__file__)
+    outs = set()
+    for seed in ("0", "1", "2", "3", "4", "5"):
+      proc = subprocess.run([sys.executable, script, "scout", led, f"up={up}", "-o", "-", "--limit", "8"],
+                            capture_output=True,
+                            check=True,
+                            env={
+                                **os.environ, "PYTHONHASHSEED": seed
+                            })
+      outs.add(proc.stdout)
+    self.assertEqual(len(outs), 1)
 
   def test_root_prefix_tokenised(self):
     self.assertIn("RiemannHypothesis", ms.ident_tokens("_root_.RiemannHypothesis"))

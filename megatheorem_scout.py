@@ -38,7 +38,7 @@ import re
 import sys
 import time
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 # ---------------------------------------------------------------- lexing helpers
 
@@ -528,8 +528,9 @@ def shape_penalty(q, c):
 
 def _cov(idx, q, cand):
   # tokens absent upstream (PaperLib-local definitions) keep max idf: they are unmatched
-  w = sum(idx.idf(idx.by_ctok, t) for t in q)
-  return (sum(idx.idf(idx.by_ctok, t) for t in q & cand) / w) if w else None
+  # fsum: the result must not depend on set iteration order (hash randomisation).
+  w = math.fsum(idx.idf(idx.by_ctok, t) for t in q)
+  return (math.fsum(idx.idf(idx.by_ctok, t) for t in q & cand) / w) if w else None
 
 
 def vocab_coverage(idx, item):
@@ -537,8 +538,8 @@ def vocab_coverage(idx, item):
     Low = the megatheorem is phrased in PaperLib-only vocabulary, so no upstream lemma
     can match it textually (it would first need its definitions upstreamed)."""
   toks = ident_tokens(item["statement"])
-  w = sum(idx.idf(idx.by_ctok, t) for t in toks)
-  return round(sum(idx.idf(idx.by_ctok, t) for t in toks if t in idx.by_ctok) / w, 3) if w else 0.0
+  w = math.fsum(idx.idf(idx.by_ctok, t) for t in toks)
+  return round(math.fsum(idx.idf(idx.by_ctok, t) for t in toks if t in idx.by_ctok) / w, 3) if w else 0.0
 
 
 def score_candidates(idx, item, limit=5, pool_cap=20000):
@@ -563,10 +564,10 @@ def score_candidates(idx, item, limit=5, pool_cap=20000):
   exact = set(idx.exact.get(norm_stmt(item["conclusion"]), [])[:50]) if len(
       item["conclusion"]) >= 12 else set()
   pool = set(exact)
-  for t in sorted((concl_t | hyp_t) & idx.by_ctok.keys(), key=lambda t: len(idx.by_ctok[t]))[:4]:
+  for t in sorted((concl_t | hyp_t) & idx.by_ctok.keys(), key=lambda t: (len(idx.by_ctok[t]), t))[:4]:
     if len(idx.by_ctok[t]) < pool_cap:
       pool.update(idx.by_ctok[t])
-  for t in sorted(ntoks, key=lambda t: len(idx.by_ntok[t]))[:2]:
+  for t in sorted(ntoks, key=lambda t: (len(idx.by_ntok[t]), t))[:2]:
     if len(idx.by_ntok[t]) < pool_cap:
       pool.update(idx.by_ntok[t])
   qshape = shape(item["conclusion"])
@@ -580,8 +581,8 @@ def score_candidates(idx, item, limit=5, pool_cap=20000):
         len(idx.by_ctok.get(t, ())) < 3000 or len(idx.by_ntok.get(t, ())) < 3000 for t in shared):
       continue  # only very common tokens in common: not evidence
     parts = [(0.55, 1.0 if i in exact else _cov(idx, concl_t, rc)), (0.35, _cov(idx, hyp_t, rc))]
-    wn = sum(idx.idf(idx.by_ntok, t) for t in ntoks)
-    parts.append((0.10, (sum(idx.idf(idx.by_ntok, t) for t in ntoks & rn) / wn) if wn else None))
+    wn = math.fsum(idx.idf(idx.by_ntok, t) for t in ntoks)
+    parts.append((0.10, (math.fsum(idx.idf(idx.by_ntok, t) for t in ntoks & rn) / wn) if wn else None))
     stmt_known = any(v is not None for _, v in parts[:2])
     parts = [(w, v) for w, v in parts if v is not None]
     s = sum(w * v for w, v in parts) / (sum(w for w, _ in parts) or 1.0)
@@ -756,33 +757,33 @@ def main(argv=None):
   ap = argparse.ArgumentParser(prog="megatheorem-scout", description=__doc__.split("\n")[0])
   ap.add_argument("--version", action="version", version=f"megatheorem-scout {__version__}")
   sp = ap.add_subparsers(dest="cmd", required=True)
-  a = sp.add_parser("ledger")
-  a.add_argument("root")
-  a.add_argument("-o", required=True)
-  a.add_argument("--md")
-  a.add_argument("--sub", default="PaperLib")
-  b = sp.add_parser("scout")
-  b.add_argument("ledger")
-  b.add_argument("trees", nargs="+")
-  b.add_argument("-o", required=True)
-  b.add_argument("--md")
-  b.add_argument("--limit", type=int, default=5)
-  b.add_argument("--include-axioms", action="store_true")
+  a = sp.add_parser("ledger", help="list every megatheorem (and raw axiom) under PaperLib/")
+  a.add_argument("root", help="formal-papers checkout (the directory holding PaperLib/)")
+  a.add_argument("-o", required=True, metavar="FILE", help="JSON output file, or - for stdout")
+  a.add_argument("--md", metavar="FILE", help="also write a Markdown rendering")
+  a.add_argument("--sub", default="PaperLib", help="library directory under ROOT (default: PaperLib)")
+  b = sp.add_parser("scout", help="experimental: rank upstream statements similar to each megatheorem")
+  b.add_argument("ledger", help="ledger JSON written by `ledger`")
+  b.add_argument("trees", nargs="+", metavar="[LABEL=]DIR", help="Lean source tree(s) to index")
+  b.add_argument("-o", required=True, metavar="FILE", help="JSON output file, or - for stdout")
+  b.add_argument("--md", metavar="FILE", help="also write a Markdown rendering")
+  b.add_argument("--limit", type=int, default=5, help="candidates kept per megatheorem (default: 5)")
+  b.add_argument("--include-axioms", action="store_true", help="also score raw `axiom` declarations")
   b.add_argument("--cache", help="JSON file caching the upstream declaration index")
   b.add_argument("--fail-on-ask",
                  type=int,
                  metavar="N",
                  help="exit 1 if more than N items have an 'ask'-tier top candidate")
   c = sp.add_parser("diff", help="compare two ledgers (e.g. across a Mathlib/Lean bump)")
-  c.add_argument("old")
-  c.add_argument("new")
-  c.add_argument("-o", default="-")
+  c.add_argument("old", help="ledger JSON (before)")
+  c.add_argument("new", help="ledger JSON (after)")
+  c.add_argument("-o", default="-", metavar="FILE", help="JSON output file (default: stdout)")
   c.add_argument("--fail-on-change", action="store_true", help="exit 1 if anything was added/removed/changed")
   r = sp.add_parser("resolve",
                     help="map axiom names (from `#print axioms` / `lake exe axioms`) to megatheorems")
-  r.add_argument("ledger")
+  r.add_argument("ledger", help="ledger JSON written by `ledger`")
   r.add_argument("names", nargs="*", help="axiom or megatheorem names; read from stdin if omitted")
-  r.add_argument("-o", default="-")
+  r.add_argument("-o", default="-", metavar="FILE", help="JSON output file (default: stdout)")
   r.add_argument("--fail-on-unknown",
                  action="store_true",
                  help="exit 1 if a name is neither standard nor in the ledger")

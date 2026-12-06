@@ -66,7 +66,8 @@ identical (hypotheses are not compared). Candidates carry `flags` that multiply 
 
 Read the measured result before using it: the ten highest-scored `ask` candidates from a
 Mathlib + TauCeti run were each tested in Lean against the megatheorem's exact type, and
-**none** proved it (0 strict, 1 near, 9 miss; see `out/lean-proof.md`). Treat `scout` as a
+**none** proved it (0 strict, 1 near, 9 miss; that run used v0.1.0, and its write-up,
+`out/lean-proof.md`, is not published here). Treat `scout` as a
 reading list. Index the revisions in the ledger's `pins`; a newer upstream gives candidates that
 do not exist at the pinned revision. `--cache FILE` stores the upstream index;
 `--fail-on-ask N` exits 1 when more than N megatheorems have an `ask`-tier top candidate.
@@ -79,7 +80,7 @@ do not exist at the pinned revision. `--cache FILE` stores the upstream index;
 
     python3 -m unittest discover -s . -t . -p "test_*.py"
 
-29 tests, about 0.1 s, every fixture written to a temporary directory. The same file runs under
+30 tests, about 0.5 s, every fixture written to a temporary directory. The same file runs under
 upstream's CI command when both files are in `scripts/`:
 
     python3 -m unittest discover -s scripts -t scripts -p "test_*.py"
@@ -120,6 +121,7 @@ At formal-papers `91adefe` (2026-12-05), from a fresh shallow clone:
 
 ## Files
 
-- `PR_DRAFT.md`: title and body for an upstream PR. Not opened.
-- `LOOP-LOG.md`, `OUTBOX.md`: working notes.
-- `out/`, `_work/`: earlier run outputs and the Lean validation logs (gitignored).
+- `megatheorem_scout.py`, `test_megatheorem_scout.py`: the tool and its tests.
+- `CHANGELOG.md`: what changed in each version.
+- Not in this repository: run outputs (`out/`, including the Lean validation write-up
+  `out/lean-proof.md` cited above) and the upstream index cache (`_work/`). Both are gitignored.
