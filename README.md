@@ -1,3 +1,5 @@
+> **Archived (2026-12-07).** Superseded by `megatheorem_report.py`, proposed for google-deepmind/formal-papers `scripts/` (review branch: https://github.com/weiscadence/formal-papers/tree/review/megatheorem-report). Kept read-only for reference.
+
 # megatheorem-scout
 
 A static ledger of the `megatheorem` declarations in
